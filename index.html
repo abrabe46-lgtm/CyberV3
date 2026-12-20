@@ -1,0 +1,2524 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#04060d">
+<title>ЮЖНЫЙ·ТЕРМИНАЛ · CLASSIFIED</title>
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+
+<style>
+/* ============================================================
+   ПЕРЕМЕННЫЕ
+   ============================================================ */
+:root{
+  --cyan:#00e5ff;
+  --cyan-soft:#7df9ff;
+  --cyan-dim:#3aa8c8;
+  --magenta:#ff2bd6;
+  --violet:#8a5cff;
+  --lime:#00ff88;
+  --amber:#ffb020;
+  --red:#ff3b5c;
+
+  --bg-deep:#03050a;
+  --bg-mid:#060b14;
+  --glass:rgba(6,14,26,.72);
+  --glass-strong:rgba(4,10,20,.9);
+  --glass-border:rgba(0,229,255,.22);
+  --glass-border-strong:rgba(0,229,255,.5);
+
+  --text:#e6f6ff;
+  --text-dim:#8fb4c9;
+  --text-faint:#4f6b7d;
+
+  --radius:26px;
+  --radius-sm:16px;
+  --radius-lg:34px;
+
+  --mono:'JetBrains Mono','Fira Code','SF Mono',Consolas,monospace;
+  --sans:'Segoe UI','Inter',system-ui,-apple-system,sans-serif;
+}
+
+*{
+  margin:0;padding:0;box-sizing:border-box;
+  font-family:var(--sans);
+  -webkit-tap-highlight-color:transparent;
+}
+
+html,body{height:100%;}
+
+body{
+  min-height:100vh;
+  background:
+    radial-gradient(circle at 12% 8%, rgba(0,229,255,.10), transparent 42%),
+    radial-gradient(circle at 88% 12%, rgba(255,43,214,.08), transparent 45%),
+    radial-gradient(circle at 50% 100%, rgba(138,92,255,.10), transparent 55%),
+    linear-gradient(180deg,#03050a 0%, #060b14 60%, #03050a 100%);
+  color:var(--text);
+  display:flex;
+  justify-content:center;
+  overflow-x:hidden;
+  position:relative;
+}
+
+/* ============================================================
+   ФОН — CANVAS ЧАСТИЦЫ
+   ============================================================ */
+#bgCanvas{
+  position:fixed;
+  inset:0;
+  z-index:0;
+  pointer-events:none;
+  opacity:.65;
+}
+
+/* ============================================================
+   ЗАСТАВКА CLASSIFIED
+   ============================================================ */
+#splash{
+  position:fixed;
+  inset:0;
+  z-index:9999;
+  background:
+    radial-gradient(circle at 50% 45%, rgba(0,229,255,.12), transparent 60%),
+    linear-gradient(180deg,#03050a,#060b14);
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:24px;
+  transition:opacity .8s ease, visibility .8s;
+  padding:24px;
+  text-align:center;
+}
+#splash.hide{opacity:0;visibility:hidden;pointer-events:none;}
+
+.splash-stamp{
+  font-family:var(--mono);
+  font-size:.72rem;
+  letter-spacing:6px;
+  color:var(--red);
+  padding:8px 18px;
+  border:1px solid var(--red);
+  border-radius:6px;
+  text-shadow:0 0 12px var(--red);
+  box-shadow:0 0 24px rgba(255,59,92,.4), inset 0 0 18px rgba(255,59,92,.15);
+  animation:stampGlow 2s ease-in-out infinite alternate;
+  transform:rotate(-2deg);
+}
+@keyframes stampGlow{
+  from{box-shadow:0 0 24px rgba(255,59,92,.4), inset 0 0 18px rgba(255,59,92,.15);}
+  to{box-shadow:0 0 40px rgba(255,59,92,.75), inset 0 0 26px rgba(255,59,92,.25);}
+}
+
+.splash-logo{
+  font-family:var(--mono);
+  font-size:clamp(1.6rem, 7vw, 3rem);
+  font-weight:800;
+  letter-spacing:6px;
+  background:linear-gradient(90deg,#7df9ff,#8a5cff,#ff2bd6);
+  background-size:200% auto;
+  -webkit-background-clip:text;
+  background-clip:text;
+  color:transparent;
+  text-shadow:0 0 40px rgba(0,229,255,.5);
+  animation:gradientShift 4s linear infinite;
+}
+@keyframes gradientShift{
+  0%{background-position:0% center;}
+  100%{background-position:200% center;}
+}
+
+.splash-sub{
+  font-family:var(--mono);
+  font-size:.8rem;
+  letter-spacing:4px;
+  color:var(--text-dim);
+}
+
+.splash-progress{
+  width:min(280px, 80vw);
+  height:3px;
+  background:rgba(0,229,255,.15);
+  border-radius:3px;
+  overflow:hidden;
+  position:relative;
+}
+.splash-progress::after{
+  content:"";
+  position:absolute;
+  top:0;left:-40%;
+  width:40%;height:100%;
+  background:linear-gradient(90deg,transparent,var(--cyan),transparent);
+  box-shadow:0 0 14px var(--cyan);
+  animation:loadBar 1.8s ease-in-out infinite;
+}
+@keyframes loadBar{
+  0%{left:-40%;}
+  100%{left:110%;}
+}
+
+.splash-hint{
+  font-family:var(--mono);
+  font-size:.68rem;
+  color:var(--text-faint);
+  letter-spacing:2px;
+  animation:blinkHint 1.6s ease-in-out infinite;
+}
+@keyframes blinkHint{50%{opacity:.3;}}
+
+/* ============================================================
+   ОСНОВНОЙ КОНТЕЙНЕР
+   ============================================================ */
+.app{
+  position:relative;
+  z-index:2;
+  width:100%;
+  max-width:660px;
+  display:flex;
+  flex-direction:column;
+  gap:14px;
+  padding:14px 14px 48px;
+}
+
+/* ============================================================
+   БЕГУЩАЯ СТРОКА ТЕЛЕМЕТРИИ
+   ============================================================ */
+.telemetry-ticker{
+  position:relative;
+  overflow:hidden;
+  height:26px;
+  border-radius:8px;
+  background:rgba(4,10,18,.85);
+  border:1px solid rgba(0,229,255,.25);
+  backdrop-filter:blur(10px);
+  font-family:var(--mono);
+  font-size:.68rem;
+  letter-spacing:1px;
+  color:var(--cyan-soft);
+  display:flex;
+  align-items:center;
+  box-shadow:0 0 16px rgba(0,229,255,.15) inset;
+}
+.telemetry-ticker::before{
+  content:"● LIVE";
+  position:absolute;
+  left:0;top:0;bottom:0;
+  padding:0 10px;
+  background:linear-gradient(90deg,rgba(255,59,92,.9),rgba(255,59,92,.4));
+  color:#fff;
+  font-weight:700;
+  z-index:2;
+  display:flex;
+  align-items:center;
+  box-shadow:4px 0 12px rgba(0,0,0,.6);
+  letter-spacing:1px;
+  animation:livePulse 1.4s ease-in-out infinite;
+}
+@keyframes livePulse{50%{opacity:.7;}}
+
+.ticker-track{
+  display:flex;
+  white-space:nowrap;
+  padding-left:76px;
+  animation:tickerScroll 40s linear infinite;
+  will-change:transform;
+}
+@keyframes tickerScroll{
+  0%{transform:translateX(0);}
+  100%{transform:translateX(-50%);}
+}
+.ticker-track span{
+  padding-right:36px;
+  color:var(--cyan-dim);
+}
+.ticker-track span b{color:var(--cyan-soft);font-weight:600;}
+.ticker-track span .warn{color:var(--amber);}
+.ticker-track span .ok{color:var(--lime);}
+
+/* ============================================================
+   РЕКЛАМА ТГК СВЕРХУ
+   ============================================================ */
+.tg-ad{
+  position:relative;
+  display:flex;
+  align-items:center;
+  gap:14px;
+  padding:14px 16px;
+  border-radius:22px;
+  background:
+    linear-gradient(120deg, rgba(0,229,255,.16), rgba(138,92,255,.14) 50%, rgba(255,43,214,.16));
+  border:1px solid rgba(0,229,255,.4);
+  box-shadow:0 0 30px rgba(0,229,255,.25), inset 0 0 20px rgba(0,229,255,.08);
+  overflow:hidden;
+  animation:adGlow 4s ease-in-out infinite alternate;
+  text-decoration:none;
+}
+@keyframes adGlow{
+  from{box-shadow:0 0 30px rgba(0,229,255,.25), inset 0 0 20px rgba(0,229,255,.08);}
+  to{box-shadow:0 0 45px rgba(255,43,214,.35), inset 0 0 25px rgba(0,229,255,.12);}
+}
+.tg-ad::before{
+  content:"";
+  position:absolute;top:-50%;left:-20%;
+  width:60%;height:200%;
+  background:linear-gradient(90deg, transparent, rgba(255,255,255,.14), transparent);
+  transform:rotate(20deg);
+  animation:shine 5s linear infinite;
+  pointer-events:none;
+}
+@keyframes shine{
+  0%{left:-30%;}
+  100%{left:130%;}
+}
+.tg-ad-icon{
+  width:46px;height:46px;flex-shrink:0;
+  border-radius:14px;
+  background:linear-gradient(135deg,#2aabee,#229ed9);
+  display:flex;align-items:center;justify-content:center;
+  font-size:24px;
+  box-shadow:0 0 18px rgba(42,171,238,.7);
+}
+.tg-ad-text{flex:1;min-width:0;}
+.tg-ad-title{
+  font-weight:800;font-size:1.05rem;letter-spacing:.4px;
+  background:linear-gradient(90deg,#7df9ff,#ff8ff0);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+}
+.tg-ad-sub{font-size:.72rem;color:var(--text-dim);margin-top:2px;}
+.tg-ad-btn{
+  flex-shrink:0;
+  padding:9px 16px;
+  border-radius:40px;
+  background:linear-gradient(135deg,#2aabee,#1d7fd0);
+  color:#fff;font-weight:700;font-size:.82rem;
+  display:flex;align-items:center;gap:6px;
+  box-shadow:0 0 18px rgba(42,171,238,.6);
+  transition:all .2s;
+}
+.tg-ad:hover .tg-ad-btn{transform:scale(1.06);box-shadow:0 0 26px rgba(42,171,238,.9);}
+
+/* ============================================================
+   ШАПКА
+   ============================================================ */
+.header{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:4px 4px;
+}
+.brand{display:flex;align-items:center;gap:10px;}
+.brand-mark{
+  width:42px;height:42px;border-radius:13px;
+  background:linear-gradient(135deg,rgba(0,229,255,.2),rgba(138,92,255,.2));
+  border:1px solid rgba(0,229,255,.5);
+  display:flex;align-items:center;justify-content:center;
+  font-size:21px;
+  box-shadow:0 0 20px rgba(0,229,255,.4);
+  animation:markPulse 3s ease-in-out infinite;
+}
+@keyframes markPulse{
+  0%,100%{box-shadow:0 0 20px rgba(0,229,255,.4);}
+  50%{box-shadow:0 0 32px rgba(0,229,255,.8);}
+}
+.brand-title{
+  font-family:var(--mono);
+  font-weight:800;font-size:1.1rem;letter-spacing:2.5px;
+  background:linear-gradient(90deg,#7df9ff,#8a5cff);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+  text-shadow:0 0 20px rgba(0,229,255,.4);
+  position:relative;
+}
+.brand-sub{font-family:var(--mono);font-size:.6rem;color:var(--text-dim);letter-spacing:2.5px;margin-top:-2px;}
+
+/* глитч на заголовке */
+.glitch{position:relative;}
+.glitch::before,.glitch::after{
+  content:attr(data-text);
+  position:absolute;left:0;top:0;
+  width:100%;height:100%;
+  background:var(--bg-deep);
+  overflow:hidden;
+}
+.glitch::before{
+  color:var(--magenta);
+  animation:glitchTop 3.2s infinite linear alternate-reverse;
+  clip-path:inset(0 0 55% 0);
+  -webkit-background-clip:unset;background-clip:unset;
+  background:transparent;
+}
+.glitch::after{
+  color:var(--cyan);
+  animation:glitchBot 2.4s infinite linear alternate-reverse;
+  clip-path:inset(55% 0 0 0);
+  background:transparent;
+}
+@keyframes glitchTop{
+  0%,90%,100%{transform:translate(0);opacity:0;}
+  92%{transform:translate(-2px,-1px);opacity:.8;}
+  94%{transform:translate(2px,1px);opacity:.8;}
+  96%{transform:translate(-1px,0);opacity:.6;}
+}
+@keyframes glitchBot{
+  0%,88%,100%{transform:translate(0);opacity:0;}
+  90%{transform:translate(2px,1px);opacity:.8;}
+  93%{transform:translate(-2px,-1px);opacity:.8;}
+  95%{transform:translate(1px,0);opacity:.6;}
+}
+
+.burger{
+  width:44px;height:44px;
+  border-radius:14px;
+  background:var(--glass);
+  border:1px solid var(--glass-border);
+  backdrop-filter:blur(14px);
+  cursor:pointer;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:5px;
+  transition:all .2s;
+  position:relative;
+}
+.burger:hover{border-color:var(--cyan);box-shadow:0 0 18px rgba(0,229,255,.5);}
+.burger span{
+  display:block;width:20px;height:2px;border-radius:2px;
+  background:var(--cyan-soft);
+  box-shadow:0 0 8px var(--cyan);
+  transition:all .25s;
+}
+.burger.open span:nth-child(1){transform:translateY(7px) rotate(45deg);}
+.burger.open span:nth-child(2){opacity:0;}
+.burger.open span:nth-child(3){transform:translateY(-7px) rotate(-45deg);}
+
+/* ============================================================
+   КАРТА-РАДАР
+   ============================================================ */
+.map-wrap{
+  position:relative;
+  border-radius:var(--radius);
+  overflow:hidden;
+  border:1px solid var(--glass-border);
+  box-shadow:0 10px 40px rgba(0,0,0,.7), 0 0 30px rgba(0,229,255,.12);
+  height:300px;
+  background:#04060d;
+}
+#map{
+  width:100%;height:100%;background:#04060d;
+  filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(1.1) saturate(1.4);
+}
+
+/* тёмный фильтр поверх карты для неонового вида */
+.map-tint{
+  position:absolute;inset:0;
+  background:
+    radial-gradient(circle at 50% 50%, rgba(0,229,255,.08), transparent 70%),
+    linear-gradient(180deg, rgba(4,10,18,.2), rgba(4,10,18,.35));
+  pointer-events:none;
+  z-index:400;
+}
+
+/* сетка поверх карты */
+.map-grid{
+  position:absolute;inset:0;
+  pointer-events:none;
+  z-index:450;
+  background-image:
+    linear-gradient(rgba(0,229,255,.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0,229,255,.06) 1px, transparent 1px);
+  background-size:32px 32px;
+  mix-blend-mode:screen;
+}
+
+/* перекрестие-прицел */
+.map-crosshair{
+  position:absolute;
+  top:50%;left:50%;
+  transform:translate(-50%,-50%);
+  width:120px;height:120px;
+  pointer-events:none;
+  z-index:460;
+  opacity:.45;
+  animation:crossPulse 2.4s ease-in-out infinite;
+}
+@keyframes crossPulse{
+  0%,100%{opacity:.35;transform:translate(-50%,-50%) scale(1);}
+  50%{opacity:.6;transform:translate(-50%,-50%) scale(1.08);}
+}
+.map-crosshair::before,.map-crosshair::after{
+  content:"";
+  position:absolute;
+  background:linear-gradient(90deg,transparent,var(--cyan),transparent);
+  box-shadow:0 0 10px var(--cyan);
+}
+.map-crosshair::before{
+  left:0;right:0;top:50%;height:1px;
+}
+.map-crosshair::after{
+  top:0;bottom:0;left:50%;width:1px;
+  background:linear-gradient(180deg,transparent,var(--cyan),transparent);
+}
+
+/* сканирующая линия */
+.map-scanline{
+  position:absolute;left:0;right:0;height:2px;
+  background:linear-gradient(90deg,transparent,var(--cyan),transparent);
+  box-shadow:0 0 14px var(--cyan);
+  opacity:.8;
+  z-index:500;
+  pointer-events:none;
+  animation:scan 3.2s linear infinite;
+}
+@keyframes scan{
+  0%{top:0;opacity:0;}
+  10%{opacity:.9;}
+  90%{opacity:.9;}
+  100%{top:100%;opacity:0;}
+}
+
+.map-badge{
+  position:absolute;top:12px;left:12px;
+  z-index:600;
+  display:flex;align-items:center;gap:8px;
+  padding:7px 12px;
+  border-radius:30px;
+  background:rgba(4,10,18,.86);
+  border:1px solid rgba(0,229,255,.4);
+  backdrop-filter:blur(10px);
+  font-family:var(--mono);
+  font-size:.68rem;letter-spacing:1.5px;
+  color:var(--cyan-soft);
+  box-shadow:0 0 16px rgba(0,229,255,.3);
+  pointer-events:none;
+}
+.map-badge .dot{
+  width:8px;height:8px;border-radius:50%;
+  background:var(--lime);
+  box-shadow:0 0 10px var(--lime);
+  animation:blink 1.4s ease-in-out infinite;
+}
+@keyframes blink{50%{opacity:.35;}}
+
+/* мини-радар в углу карты */
+.mini-radar{
+  position:absolute;
+  top:12px;right:12px;
+  width:74px;height:74px;
+  z-index:600;
+  border-radius:50%;
+  background:rgba(4,10,18,.86);
+  border:1px solid rgba(0,229,255,.4);
+  box-shadow:0 0 20px rgba(0,229,255,.3), inset 0 0 20px rgba(0,229,255,.1);
+  overflow:hidden;
+  pointer-events:none;
+}
+.mini-radar::before{
+  content:"";
+  position:absolute;inset:6px;
+  border-radius:50%;
+  border:1px solid rgba(0,229,255,.2);
+  background:
+    radial-gradient(circle, transparent 30%, rgba(0,229,255,.08) 30%, transparent 31%),
+    radial-gradient(circle, transparent 60%, rgba(0,229,255,.12) 60%, transparent 61%);
+}
+.radar-sweep{
+  position:absolute;
+  inset:0;
+  border-radius:50%;
+  background:conic-gradient(from 0deg, rgba(0,229,255,.6), transparent 25%, transparent 100%);
+  animation:sweep 2.8s linear infinite;
+  opacity:.7;
+}
+@keyframes sweep{
+  to{transform:rotate(360deg);}
+}
+.radar-blip{
+  position:absolute;
+  width:5px;height:5px;border-radius:50%;
+  background:var(--lime);
+  box-shadow:0 0 10px var(--lime);
+  animation:blip 2.8s ease-out infinite;
+}
+@keyframes blip{
+  0%,60%{opacity:0;transform:scale(.4);}
+  70%{opacity:1;transform:scale(1);}
+  100%{opacity:0;transform:scale(1.6);}
+}
+
+/* бейдж координат внизу карты */
+.map-coords-badge{
+  position:absolute;bottom:12px;left:12px;right:12px;
+  z-index:600;
+  display:none;
+  padding:10px 14px;
+  border-radius:16px;
+  background:rgba(4,10,18,.9);
+  border:1px solid rgba(0,229,255,.5);
+  backdrop-filter:blur(12px);
+  font-family:var(--mono);
+  font-size:.95rem;
+  text-align:center;
+  color:var(--cyan-soft);
+  text-shadow:0 0 12px var(--cyan);
+  box-shadow:0 0 24px rgba(0,229,255,.35);
+  letter-spacing:1px;
+}
+.map-coords-badge.show{display:block;}
+
+/* ============================================================
+   ГЛАВНАЯ КНОПКА
+   ============================================================ */
+.main-cta{
+  position:relative;
+  width:100%;
+  padding:22px 20px;
+  border-radius:var(--radius);
+  border:2px solid transparent;
+  background:
+    linear-gradient(135deg, rgba(0,229,255,.18), rgba(138,92,255,.15) 50%, rgba(255,43,214,.18)) padding-box,
+    linear-gradient(135deg, #00e5ff, #8a5cff, #ff2bd6) border-box;
+  color:#fff;
+  cursor:pointer;
+  display:flex;
+  align-items:center;
+  gap:16px;
+  text-align:left;
+  box-shadow:0 0 40px rgba(0,229,255,.35), inset 0 0 30px rgba(0,229,255,.08);
+  transition:all .22s;
+  overflow:hidden;
+  animation:ctaPulse 3s ease-in-out infinite;
+}
+@keyframes ctaPulse{
+  0%,100%{box-shadow:0 0 40px rgba(0,229,255,.35), inset 0 0 30px rgba(0,229,255,.08);}
+  50%{box-shadow:0 0 60px rgba(0,229,255,.6), inset 0 0 40px rgba(138,92,255,.15);}
+}
+.main-cta::after{
+  content:"";
+  position:absolute;top:0;left:-60%;
+  width:40%;height:100%;
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.22),transparent);
+  transform:skewX(-20deg);
+  animation:ctaShine 4s linear infinite;
+  pointer-events:none;
+}
+@keyframes ctaShine{0%{left:-60%;}100%{left:120%;}}
+.main-cta:hover{transform:translateY(-2px) scale(1.01);}
+.main-cta:active{transform:scale(.985);}
+.main-cta.scanning{pointer-events:none;opacity:.85;}
+
+.cta-icon{
+  width:58px;height:58px;flex-shrink:0;
+  border-radius:18px;
+  background:linear-gradient(135deg,rgba(0,229,255,.35),rgba(138,92,255,.35));
+  border:1px solid rgba(0,229,255,.6);
+  display:flex;align-items:center;justify-content:center;
+  font-size:29px;
+  box-shadow:0 0 22px rgba(0,229,255,.5);
+}
+.cta-body{flex:1;min-width:0;}
+.cta-title{font-weight:800;font-size:1.2rem;letter-spacing:.5px;color:#fff;text-shadow:0 0 14px rgba(0,229,255,.6);}
+.cta-sub{font-size:.76rem;color:#a8d8ee;margin-top:4px;letter-spacing:.3px;}
+
+/* ============================================================
+   ОВЕРЛЕЙ СКАНИРОВАНИЯ
+   ============================================================ */
+.scan-overlay{
+  position:fixed;
+  inset:0;
+  z-index:3000;
+  background:rgba(2,6,12,.92);
+  backdrop-filter:blur(8px);
+  display:none;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:28px;
+  padding:24px;
+  text-align:center;
+}
+.scan-overlay.active{display:flex;}
+
+.scan-title{
+  font-family:var(--mono);
+  font-size:.85rem;
+  letter-spacing:5px;
+  color:var(--cyan-soft);
+  text-shadow:0 0 16px var(--cyan);
+  animation:blinkHint 1s ease-in-out infinite;
+}
+
+.scan-stage{
+  position:relative;
+  width:min(220px, 60vw);
+  height:min(220px, 60vw);
+  display:flex;
+  align-items:center;
+  justify-content:center;
+}
+.scan-ring{
+  position:absolute;
+  inset:0;
+  border-radius:50%;
+  border:1px solid rgba(0,229,255,.25);
+  animation:ringSpin 3s linear infinite;
+}
+.scan-ring:nth-child(2){
+  inset:15%;
+  border-color:rgba(138,92,255,.35);
+  animation-duration:2.4s;
+  animation-direction:reverse;
+}
+.scan-ring:nth-child(3){
+  inset:30%;
+  border-color:rgba(255,43,214,.35);
+  animation-duration:1.8s;
+}
+.scan-ring::before{
+  content:"";
+  position:absolute;
+  top:-4px;left:50%;
+  width:8px;height:8px;
+  margin-left:-4px;
+  border-radius:50%;
+  background:var(--cyan);
+  box-shadow:0 0 14px var(--cyan);
+}
+@keyframes ringSpin{to{transform:rotate(360deg);}}
+
+.scan-core{
+  width:40%;height:40%;
+  border-radius:50%;
+  background:radial-gradient(circle, rgba(0,229,255,.4), transparent 70%);
+  animation:corePulse 1.4s ease-in-out infinite;
+}
+@keyframes corePulse{
+  0%,100%{transform:scale(.9);opacity:.6;}
+  50%{transform:scale(1.15);opacity:1;}
+}
+
+.scan-sweep{
+  position:absolute;
+  inset:0;
+  border-radius:50%;
+  background:conic-gradient(from 0deg, rgba(0,229,255,.5), transparent 30%, transparent 100%);
+  animation:sweep 1.6s linear infinite;
+}
+
+.scan-log{
+  font-family:var(--mono);
+  font-size:.78rem;
+  color:var(--cyan-dim);
+  letter-spacing:2px;
+  min-height:1.2em;
+  transition:opacity .2s;
+}
+
+.scan-progress{
+  width:min(280px, 80vw);
+  height:3px;
+  background:rgba(0,229,255,.15);
+  border-radius:3px;
+  overflow:hidden;
+}
+.scan-progress-fill{
+  width:0%;
+  height:100%;
+  background:linear-gradient(90deg,var(--cyan),var(--violet),var(--magenta));
+  box-shadow:0 0 14px var(--cyan);
+  transition:width .1s linear;
+}
+
+/* ============================================================
+   ПАНЕЛЬ КООРДИНАТ
+   ============================================================ */
+.coords-card{
+  display:none;
+  border-radius:var(--radius);
+  padding:18px;
+  background:var(--glass);
+  border:1px solid var(--glass-border);
+  backdrop-filter:blur(16px);
+  box-shadow:0 14px 40px rgba(0,0,0,.65), 0 0 30px rgba(0,229,255,.1);
+  animation:slideIn .35s ease;
+  position:relative;
+  overflow:hidden;
+}
+.coords-card::before{
+  content:"";
+  position:absolute;
+  top:-50%;left:-30%;
+  width:80%;height:200%;
+  background:linear-gradient(90deg,transparent,rgba(0,229,255,.06),transparent);
+  transform:rotate(15deg);
+  animation:cardShine 6s linear infinite;
+  pointer-events:none;
+}
+@keyframes cardShine{
+  0%{left:-40%;}
+  100%{left:130%;}
+}
+.coords-card.show{display:block;}
+@keyframes slideIn{
+  from{opacity:0;transform:translateY(-12px);}
+  to{opacity:1;transform:translateY(0);}
+}
+
+.coords-label{
+  font-family:var(--mono);
+  font-size:.66rem;letter-spacing:2px;color:var(--text-dim);
+  text-transform:uppercase;margin-bottom:6px;
+  display:flex;align-items:center;gap:8px;
+}
+.coords-label::before{
+  content:"";width:6px;height:6px;border-radius:50%;
+  background:var(--cyan);box-shadow:0 0 10px var(--cyan);
+  animation:blink 1.4s ease-in-out infinite;
+}
+
+.coords-value{
+  font-family:var(--mono);
+  font-size:1.55rem;font-weight:700;
+  color:var(--cyan-soft);
+  text-shadow:0 0 18px rgba(0,229,255,.7);
+  letter-spacing:1px;
+  word-break:break-all;
+  position:relative;
+}
+
+.sector-chip{
+  display:inline-flex;align-items:center;gap:6px;
+  margin-top:10px;
+  padding:6px 14px;
+  border-radius:30px;
+  background:rgba(0,229,255,.1);
+  border:1px solid rgba(0,229,255,.45);
+  font-size:.8rem;font-weight:600;
+  color:var(--cyan-soft);
+  letter-spacing:.5px;
+}
+
+.coords-actions{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:10px;
+  margin-top:16px;
+}
+.act-btn{
+  display:flex;align-items:center;justify-content:center;gap:8px;
+  padding:13px 12px;
+  border-radius:16px;
+  background:rgba(0,229,255,.09);
+  border:1px solid rgba(0,229,255,.45);
+  color:var(--cyan-soft);
+  font-weight:600;font-size:.86rem;
+  cursor:pointer;
+  text-decoration:none;
+  transition:all .2s;
+  backdrop-filter:blur(6px);
+}
+.act-btn:hover{
+  background:rgba(0,229,255,.2);
+  border-color:var(--cyan);
+  box-shadow:0 0 18px rgba(0,229,255,.55);
+  color:#fff;
+  transform:translateY(-1px);
+}
+.act-btn:active{transform:scale(.97);}
+.act-btn.map-link{
+  background:linear-gradient(135deg,rgba(0,229,255,.15),rgba(138,92,255,.15));
+}
+.act-btn.share{
+  background:linear-gradient(135deg,rgba(255,43,214,.15),rgba(138,92,255,.15));
+  border-color:rgba(255,43,214,.45);
+  color:#ffb3f0;
+}
+.act-btn.share:hover{
+  background:rgba(255,43,214,.25);
+  border-color:var(--magenta);
+  box-shadow:0 0 18px rgba(255,43,214,.55);
+  color:#fff;
+}
+
+/* ============================================================
+   БОКОВОЕ МЕНЮ
+   ============================================================ */
+.drawer-overlay{
+  position:fixed;inset:0;
+  background:rgba(0,0,0,.55);
+  backdrop-filter:blur(6px);
+  z-index:900;
+  opacity:0;pointer-events:none;
+  transition:opacity .3s;
+}
+.drawer-overlay.open{opacity:1;pointer-events:auto;}
+
+.drawer{
+  position:fixed;top:0;right:0;
+  width:min(340px,88vw);
+  height:100%;
+  z-index:1000;
+  transform:translateX(100%);
+  transition:transform .35s cubic-bezier(.4,0,.2,1);
+  background:linear-gradient(180deg,rgba(6,14,26,.96),rgba(3,7,14,.98));
+  border-left:1px solid rgba(0,229,255,.35);
+  box-shadow:-20px 0 60px rgba(0,0,0,.8), inset 1px 0 0 rgba(0,229,255,.15);
+  backdrop-filter:blur(20px);
+  display:flex;flex-direction:column;
+  padding:20px 18px;
+  overflow-y:auto;
+}
+.drawer.open{transform:translateX(0);}
+
+.drawer-head{
+  display:flex;align-items:center;justify-content:space-between;
+  margin-bottom:18px;
+  padding-bottom:14px;
+  border-bottom:1px solid rgba(0,229,255,.15);
+}
+.drawer-title{
+  font-family:var(--mono);
+  font-weight:800;font-size:1rem;letter-spacing:3px;
+  background:linear-gradient(90deg,#7df9ff,#8a5cff);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+}
+.drawer-close{
+  width:38px;height:38px;border-radius:12px;
+  background:rgba(0,229,255,.08);
+  border:1px solid rgba(0,229,255,.35);
+  color:var(--cyan-soft);font-size:1.1rem;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;
+  transition:all .2s;
+}
+.drawer-close:hover{background:rgba(0,229,255,.2);box-shadow:0 0 14px rgba(0,229,255,.5);}
+
+.menu-profile{
+  padding:14px;
+  border-radius:18px;
+  background:rgba(0,229,255,.06);
+  border:1px solid rgba(0,229,255,.25);
+  margin-bottom:16px;
+  display:flex;align-items:center;gap:12px;
+}
+.menu-avatar{
+  width:48px;height:48px;border-radius:14px;
+  background:linear-gradient(135deg,rgba(0,229,255,.25),rgba(138,92,255,.25));
+  border:1px solid rgba(0,229,255,.5);
+  display:flex;align-items:center;justify-content:center;
+  font-size:22px;
+  box-shadow:0 0 16px rgba(0,229,255,.4);
+}
+.menu-profile-info{flex:1;min-width:0;}
+.menu-profile-name{
+  font-weight:700;font-size:.95rem;color:#fff;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.menu-profile-id{
+  font-size:.72rem;color:var(--text-dim);
+  font-family:var(--mono);letter-spacing:1px;margin-top:2px;
+}
+.menu-profile-id span{color:var(--cyan-soft);}
+
+.menu-item{
+  display:flex;align-items:center;gap:12px;
+  padding:14px 14px;
+  border-radius:16px;
+  background:rgba(0,229,255,.04);
+  border:1px solid transparent;
+  color:var(--text);
+  font-size:.92rem;font-weight:500;
+  cursor:pointer;
+  transition:all .18s;
+  margin-bottom:8px;
+  text-decoration:none;
+}
+.menu-item:hover{
+  background:rgba(0,229,255,.12);
+  border-color:rgba(0,229,255,.4);
+  box-shadow:0 0 16px rgba(0,229,255,.25);
+  transform:translateX(-3px);
+  color:#fff;
+}
+.menu-item .mi-icon{
+  width:36px;height:36px;flex-shrink:0;
+  border-radius:11px;
+  background:rgba(0,229,255,.1);
+  display:flex;align-items:center;justify-content:center;
+  font-size:17px;
+}
+.menu-item .mi-text{flex:1;min-width:0;}
+.menu-item .mi-sub{font-size:.7rem;color:var(--text-dim);margin-top:2px;}
+.menu-item.danger{
+  color:#ff8aa8;
+  border-color:rgba(255,43,214,.25);
+}
+.menu-item.danger .mi-icon{background:rgba(255,43,214,.12);}
+.menu-item.danger:hover{
+  background:rgba(255,43,214,.12);
+  border-color:rgba(255,43,214,.5);
+  box-shadow:0 0 16px rgba(255,43,214,.35);
+}
+
+.drawer-section-label{
+  font-family:var(--mono);
+  font-size:.62rem;letter-spacing:2.5px;text-transform:uppercase;
+  color:var(--text-faint);
+  margin:18px 0 10px;
+  padding-left:6px;
+}
+
+/* ============================================================
+   МОДАЛКА АККАУНТА
+   ============================================================ */
+.modal-overlay{
+  position:fixed;inset:0;
+  background:rgba(0,0,0,.75);
+  backdrop-filter:blur(10px);
+  z-index:1200;
+  display:none;
+  align-items:center;justify-content:center;
+  padding:16px;
+}
+.modal-overlay.open{display:flex;}
+.modal-card{
+  width:100%;max-width:380px;
+  background:linear-gradient(160deg,rgba(10,20,34,.98),rgba(6,12,22,.98));
+  border:1px solid rgba(0,229,255,.45);
+  border-radius:28px;
+  padding:26px 22px;
+  box-shadow:0 0 60px rgba(0,229,255,.25), inset 0 0 30px rgba(0,229,255,.05);
+  animation:modalIn .3s ease;
+}
+@keyframes modalIn{
+  from{opacity:0;transform:scale(.94);}
+  to{opacity:1;transform:scale(1);}
+}
+.modal-title{
+  text-align:center;font-weight:800;
+  font-size:1.05rem;letter-spacing:2px;
+  font-family:var(--mono);
+  background:linear-gradient(90deg,#7df9ff,#8a5cff);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+  margin-bottom:18px;
+}
+.modal-input{
+  width:100%;
+  padding:14px 18px;
+  border-radius:16px;
+  background:rgba(0,20,35,.9);
+  border:1px solid rgba(0,229,255,.45);
+  color:#fff;font-size:1rem;
+  outline:none;
+  margin-bottom:14px;
+  transition:all .2s;
+}
+.modal-input:focus{
+  border-color:var(--cyan);
+  box-shadow:0 0 20px rgba(0,229,255,.5);
+}
+.modal-btn{
+  width:100%;
+  padding:14px;
+  border-radius:16px;
+  border:none;
+  cursor:pointer;
+  font-weight:700;font-size:.95rem;
+  color:#fff;
+  background:linear-gradient(135deg,#00b8ff,#8a5cff);
+  box-shadow:0 0 20px rgba(0,229,255,.5);
+  transition:all .2s;
+  margin-bottom:8px;
+}
+.modal-btn:hover{transform:translateY(-2px);box-shadow:0 0 30px rgba(0,229,255,.8);}
+.modal-btn.ghost{
+  background:transparent;
+  border:1px solid rgba(0,229,255,.4);
+  box-shadow:none;
+  color:var(--cyan-soft);
+}
+.modal-btn.ghost:hover{background:rgba(0,229,255,.1);}
+
+.profile-big{
+  text-align:center;
+  padding:18px;
+  border-radius:20px;
+  background:rgba(0,229,255,.06);
+  border:1px solid rgba(0,229,255,.3);
+  margin-bottom:14px;
+}
+.profile-big-name{font-size:1.3rem;font-weight:800;color:#fff;margin-bottom:6px;}
+.profile-big-id{
+  font-family:var(--mono);font-size:1.8rem;
+  font-weight:800;letter-spacing:6px;
+  color:var(--cyan-soft);
+  text-shadow:0 0 20px rgba(0,229,255,.7);
+}
+
+/* ============================================================
+   ИНФО-БЛОКИ
+   ============================================================ */
+.info-card{
+  display:none;
+  border-radius:var(--radius);
+  padding:18px;
+  background:var(--glass);
+  border:1px solid var(--glass-border);
+  backdrop-filter:blur(16px);
+  box-shadow:0 14px 40px rgba(0,0,0,.65);
+  animation:slideIn .3s ease;
+}
+.info-card.show{display:block;}
+.info-head{
+  display:flex;align-items:center;gap:10px;
+  font-weight:700;font-size:.95rem;
+  color:var(--cyan-soft);
+  letter-spacing:.5px;
+  margin-bottom:12px;
+  padding-bottom:10px;
+  border-bottom:1px solid rgba(0,229,255,.15);
+}
+.info-row{
+  display:flex;justify-content:space-between;gap:12px;
+  padding:9px 0;
+  font-size:.86rem;
+  border-bottom:1px solid rgba(0,229,255,.08);
+}
+.info-row:last-child{border-bottom:none;}
+.info-row .k{color:var(--text-dim);flex-shrink:0;}
+.info-row .v{color:#e6f6ff;text-align:right;font-weight:500;}
+.info-row .v a{color:var(--cyan-soft);text-decoration:none;border-bottom:1px dashed var(--cyan);}
+
+.history-list{list-style:none;display:flex;flex-direction:column;gap:8px;}
+.history-list li{
+  padding:11px 14px;
+  border-radius:14px;
+  background:rgba(0,229,255,.06);
+  border-left:3px solid var(--cyan);
+  font-family:var(--mono);
+  font-size:.86rem;
+  color:var(--cyan-soft);
+  display:flex;justify-content:space-between;gap:8px;
+  align-items:center;
+}
+.history-list li .hist-sector{
+  font-family:var(--sans);
+  font-size:.72rem;color:var(--text-dim);
+}
+.empty-msg{
+  text-align:center;
+  padding:20px;
+  color:var(--text-dim);
+  font-size:.85rem;
+}
+
+/* ============================================================
+   ТОСТ
+   ============================================================ */
+.toast{
+  position:fixed;
+  bottom:30px;left:50%;
+  transform:translateX(-50%) translateY(100px);
+  padding:13px 22px;
+  border-radius:40px;
+  background:rgba(0,229,255,.15);
+  border:1px solid var(--cyan);
+  backdrop-filter:blur(14px);
+  color:#fff;font-weight:600;font-size:.88rem;
+  box-shadow:0 0 30px rgba(0,229,255,.6);
+  z-index:2000;
+  opacity:0;
+  transition:all .35s cubic-bezier(.4,0,.2,1);
+  pointer-events:none;
+  white-space:nowrap;
+  max-width:90vw;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.toast.show{
+  opacity:1;
+  transform:translateX(-50%) translateY(0);
+}
+
+/* ============================================================
+   СЕКРЕТНАЯ ПАНЕЛЬ (ПАСХАЛКА)
+   ============================================================ */
+.secret-overlay{
+  position:fixed;inset:0;
+  background:rgba(0,0,0,.88);
+  backdrop-filter:blur(14px);
+  z-index:2500;
+  display:none;
+  align-items:center;justify-content:center;
+  padding:24px;
+}
+.secret-overlay.open{display:flex;}
+.secret-card{
+  max-width:420px;width:100%;
+  padding:30px 24px;
+  border-radius:30px;
+  background:linear-gradient(160deg,rgba(10,20,34,.98),rgba(6,12,22,.98));
+  border:2px solid var(--magenta);
+  box-shadow:0 0 60px rgba(255,43,214,.5), inset 0 0 30px rgba(255,43,214,.1);
+  text-align:center;
+  animation:secretIn .5s cubic-bezier(.4,0,.2,1);
+}
+@keyframes secretIn{
+  from{opacity:0;transform:scale(.8) rotate(-3deg);}
+  to{opacity:1;transform:scale(1) rotate(0);}
+}
+.secret-stamp{
+  font-family:var(--mono);
+  font-size:.7rem;letter-spacing:4px;
+  color:var(--magenta);
+  padding:6px 14px;
+  border:1px solid var(--magenta);
+  border-radius:6px;
+  display:inline-block;
+  margin-bottom:16px;
+  text-shadow:0 0 12px var(--magenta);
+}
+.secret-title{
+  font-family:var(--mono);
+  font-size:1.5rem;
+  font-weight:800;
+  letter-spacing:2px;
+  background:linear-gradient(90deg,#ff8ff0,#7df9ff);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+  margin-bottom:14px;
+}
+.secret-text{
+  font-size:.95rem;
+  line-height:1.6;
+  color:var(--text);
+  margin-bottom:18px;
+}
+.secret-text b{color:var(--cyan-soft);}
+.secret-btn{
+  display:inline-flex;align-items:center;gap:8px;
+  padding:12px 24px;
+  border-radius:40px;
+  background:linear-gradient(135deg,#ff2bd6,#8a5cff);
+  color:#fff;font-weight:700;font-size:.9rem;
+  text-decoration:none;
+  box-shadow:0 0 22px rgba(255,43,214,.7);
+  transition:all .2s;
+  margin:6px 4px;
+}
+.secret-btn:hover{transform:scale(1.05);box-shadow:0 0 34px rgba(255,43,214,1);}
+.secret-btn.ghost{
+  background:transparent;
+  border:1px solid rgba(0,229,255,.5);
+  box-shadow:none;
+  color:var(--cyan-soft);
+}
+.secret-btn.ghost:hover{background:rgba(0,229,255,.1);box-shadow:0 0 18px rgba(0,229,255,.4);}
+
+/* ============================================================
+   КОНФЕТТИ
+   ============================================================ */
+#confettiCanvas{
+  position:fixed;
+  inset:0;
+  z-index:2500;
+  pointer-events:none;
+  display:none;
+}
+#confettiCanvas.active{display:block;}
+
+/* ============================================================
+   Leaflet переопределения
+   ============================================================ */
+.leaflet-container{background:#04060d;font-family:var(--sans);}
+.leaflet-control-attribution{
+  background:rgba(4,10,18,.7)!important;
+  color:#7a9ab0!important;
+  font-size:.62rem!important;
+  border-radius:10px 0 0 0;
+}
+.leaflet-control-attribution a{color:#7df9ff!important;}
+.leaflet-control-zoom a{
+  background:rgba(8,16,28,.9)!important;
+  color:#7df9ff!important;
+  border-color:rgba(0,229,255,.4)!important;
+}
+.leaflet-control-zoom a:hover{
+  background:rgba(0,229,255,.2)!important;
+}
+.leaflet-popup-content-wrapper{
+  background:rgba(8,16,28,.95)!important;
+  color:#e6f6ff!important;
+  border:1px solid rgba(0,229,255,.5);
+  border-radius:14px!important;
+  box-shadow:0 0 30px rgba(0,229,255,.4)!important;
+}
+.leaflet-popup-tip{background:rgba(8,16,28,.95)!important;}
+.leaflet-popup-content{font-family:var(--sans);font-size:.82rem;}
+.leaflet-popup-content b{color:#7df9ff;}
+
+/* ============================================================
+   АДАПТИВ
+   ============================================================ */
+@media (max-width:420px){
+  .brand-title{font-size:.95rem;letter-spacing:1.5px;}
+  .brand-sub{font-size:.55rem;}
+  .brand-mark{width:38px;height:38px;font-size:19px;}
+  .coords-value{font-size:1.25rem;}
+  .cta-title{font-size:1.05rem;}
+  .cta-icon{width:50px;height:50px;font-size:25px;}
+  .map-wrap{height:240px;}
+  .mini-radar{width:62px;height:62px;}
+  .scan-stage{width:min(180px, 55vw);height:min(180px, 55vw);}
+  .tg-ad{padding:12px;}
+  .tg-ad-icon{width:40px;height:40px;font-size:20px;}
+  .tg-ad-title{font-size:.95rem;}
+  .tg-ad-btn{padding:8px 12px;font-size:.75rem;}
+}
+
+/* ============================================================
+   АНИМАЦИИ УТИЛИТЫ
+   ============================================================ */
+@keyframes floatY{
+  0%,100%{transform:translateY(0);}
+  50%{transform:translateY(-6px);}
+}
+</style>
+</head>
+<body>
+
+<!-- ============================================================
+     ЗАСТАВКА CLASSIFIED
+     ============================================================ -->
+<div id="splash">
+  <div class="splash-stamp">★ CLASSIFIED ★</div>
+  <div class="splash-logo">ЮЖНЫЙ·ТЕРМИНАЛ</div>
+  <div class="splash-sub">SECURE NAVIGATION SYSTEM · v3.0</div>
+  <div class="splash-progress"></div>
+  <div class="splash-hint">ИНИЦИАЛИЗАЦИЯ ЗАЩИЩЁННОГО КАНАЛА…</div>
+</div>
+
+<!-- ============================================================
+     CANVAS ЧАСТИЦЫ
+     ============================================================ -->
+<canvas id="bgCanvas"></canvas>
+
+<!-- ============================================================
+     КОНФЕТТИ
+     ============================================================ -->
+<canvas id="confettiCanvas"></canvas>
+
+<!-- ============================================================
+     ОСНОВНОЙ КОНТЕЙНЕР
+     ============================================================ -->
+<div class="app">
+
+  <!-- ===== БЕГУЩАЯ СТРОКА ТЕЛЕМЕТРИИ ===== -->
+  <div class="telemetry-ticker">
+    <div class="ticker-track" id="tickerTrack">
+      <!-- заполняется JS -->
+    </div>
+  </div>
+
+  <!-- ===== РЕКЛАМА ТГК СВЕРХУ ===== -->
+  <a class="tg-ad" href="https://t.me/HyggeHutOpis" target="_blank" rel="noopener">
+    <div class="tg-ad-icon">✈️</div>
+    <div class="tg-ad-text">
+      <div class="tg-ad-title">HyggeHutOpis</div>
+      <div class="tg-ad-sub">Атмосферный канал · подпишись</div>
+    </div>
+    <div class="tg-ad-btn">Перейти</div>
+  </a>
+
+  <!-- ===== ШАПКА ===== -->
+  <div class="header">
+    <div class="brand">
+      <div class="brand-mark">🛰️</div>
+      <div>
+        <div class="brand-title glitch" data-text="ЮЖНЫЙ·ТЕРМИНАЛ">ЮЖНЫЙ·ТЕРМИНАЛ</div>
+        <div class="brand-sub">SECURE · OPS · ORENBURG</div>
+      </div>
+    </div>
+    <div class="burger" id="burgerBtn" role="button" aria-label="Меню">
+      <span></span><span></span><span></span>
+    </div>
+  </div>
+
+  <!-- ===== КАРТА-РАДАР ===== -->
+  <div class="map-wrap">
+    <div id="map"></div>
+    <div class="map-tint"></div>
+    <div class="map-grid"></div>
+    <div class="map-crosshair"></div>
+    <div class="map-scanline"></div>
+    <div class="map-badge"><span class="dot"></span> LIVE · ЮЖНЫЙ ОКРУГ</div>
+    <div class="mini-radar">
+      <div class="radar-sweep"></div>
+      <div class="radar-blip" style="top:32%;left:58%;"></div>
+      <div class="radar-blip" style="top:64%;left:38%;animation-delay:1s;"></div>
+      <div class="radar-blip" style="top:48%;left:72%;animation-delay:2s;"></div>
+    </div>
+    <div class="map-coords-badge" id="mapCoordsBadge">--.------, --.------</div>
+  </div>
+
+  <!-- ===== ГЛАВНАЯ КНОПКА ===== -->
+  <button class="main-cta" id="generateBtn">
+    <div class="cta-icon">📍</div>
+    <div class="cta-body">
+      <div class="cta-title">Показать координаты (Юг)</div>
+      <div class="cta-sub">Нажми — запущу спутниковое сканирование</div>
+    </div>
+  </button>
+
+  <!-- ===== ПАНЕЛЬ КООРДИНАТ ===== -->
+  <div class="coords-card" id="coordsCard">
+    <div class="coords-label">Сгенерированные координаты</div>
+    <div class="coords-value" id="coordsValue">--.------, --.------</div>
+    <div class="sector-chip" id="sectorChip"><span>📡</span> <span id="sectorChipText">Сектор</span></div>
+    <div class="coords-actions">
+      <button class="act-btn" id="copyBtn">📋 Скопировать</button>
+      <a class="act-btn map-link" id="mapBtn" href="#" target="_blank" rel="noopener">🗺️ Открыть карту</a>
+      <button class="act-btn share" id="shareBtn" style="grid-column:1/-1;">🔗 Поделиться точкой</button>
+    </div>
+  </div>
+
+</div>
+
+<!-- ============================================================
+     ОВЕРЛЕЙ СКАНИРОВАНИЯ
+     ============================================================ -->
+<div class="scan-overlay" id="scanOverlay">
+  <div class="scan-title">СПУТНИКОВОЕ СКАНИРОВАНИЕ</div>
+  <div class="scan-stage">
+    <div class="scan-ring"></div>
+    <div class="scan-ring"></div>
+    <div class="scan-ring"></div>
+    <div class="scan-sweep"></div>
+    <div class="scan-core"></div>
+  </div>
+  <div class="scan-log" id="scanLog">КАЛИБРОВКА СИСТЕМЫ…</div>
+  <div class="scan-progress">
+    <div class="scan-progress-fill" id="scanProgress"></div>
+  </div>
+</div>
+
+<!-- ============================================================
+     БОКОВОЕ МЕНЮ
+     ============================================================ -->
+<div class="drawer-overlay" id="drawerOverlay"></div>
+<aside class="drawer" id="drawer">
+  <div class="drawer-head">
+    <div class="drawer-title">МЕНЮ</div>
+    <button class="drawer-close" id="drawerClose">✕</button>
+  </div>
+
+  <div class="menu-profile" id="menuProfile">
+    <div class="menu-avatar" id="menuAvatar">👤</div>
+    <div class="menu-profile-info">
+      <div class="menu-profile-name" id="menuProfileName">Гость</div>
+      <div class="menu-profile-id" id="menuProfileId">ID: <span>—</span></div>
+    </div>
+  </div>
+
+  <div class="menu-item" id="menuAccount">
+    <div class="mi-icon">🔐</div>
+    <div class="mi-text">
+      <div>Аккаунт</div>
+      <div class="mi-sub" id="menuAccountSub">Войти / зарегистрироваться</div>
+    </div>
+  </div>
+
+  <div class="drawer-section-label">Навигация</div>
+
+  <div class="menu-item" id="menuMyPoints">
+    <div class="mi-icon">📌</div>
+    <div class="mi-text">
+      <div>Мои точки</div>
+      <div class="mi-sub">Последние 5 координат</div>
+    </div>
+  </div>
+
+  <div class="menu-item" id="menuSectorStatus">
+    <div class="mi-icon">📊</div>
+    <div class="mi-text">
+      <div>Статус сектора</div>
+      <div class="mi-sub">Телеметрия зоны покрытия</div>
+    </div>
+  </div>
+
+  <div class="drawer-section-label">Связь</div>
+
+  <div class="menu-item" id="menuContact">
+    <div class="mi-icon">📡</div>
+    <div class="mi-text">
+      <div>Официальная связь</div>
+      <div class="mi-sub">Диспетчерская служба</div>
+    </div>
+  </div>
+
+  <a class="menu-item" href="https://t.me/HyggeHutOpis" target="_blank" rel="noopener">
+    <div class="mi-icon">✈️</div>
+    <div class="mi-text">
+      <div>Telegram-канал</div>
+      <div class="mi-sub">HyggeHutOpis</div>
+    </div>
+  </a>
+
+  <div class="drawer-section-label">Прочее</div>
+
+  <div class="menu-item" id="menuAbout">
+    <div class="mi-icon">ℹ️</div>
+    <div class="mi-text">
+      <div>О терминале</div>
+      <div class="mi-sub">Версия · информация</div>
+    </div>
+  </div>
+
+  <div class="menu-item" id="menuSound">
+    <div class="mi-icon">🔊</div>
+    <div class="mi-text">
+      <div>Звук</div>
+      <div class="mi-sub" id="menuSoundSub">Вкл</div>
+    </div>
+  </div>
+
+  <div class="menu-item danger" id="menuLogout" style="display:none;">
+    <div class="mi-icon">🚪</div>
+    <div class="mi-text">
+      <div>Выйти из аккаунта</div>
+      <div class="mi-sub">Сессия будет завершена</div>
+    </div>
+  </div>
+</aside>
+
+<!-- ============================================================
+     МОДАЛКА АККАУНТА
+     ============================================================ -->
+<div class="modal-overlay" id="accountModal">
+  <div class="modal-card">
+    <div class="modal-title" id="modalTitle">ВХОД / РЕГИСТРАЦИЯ</div>
+
+    <div id="authForm">
+      <input class="modal-input" id="nicknameInput" placeholder="Придумайте никнейм" maxlength="20" autocomplete="off">
+      <button class="modal-btn" id="registerLoginBtn">Войти / Создать аккаунт</button>
+      <button class="modal-btn ghost" id="closeAuthBtn">Отмена</button>
+    </div>
+
+    <div id="profileView" style="display:none;">
+      <div class="profile-big">
+        <div class="profile-big-name" id="profileName">—</div>
+        <div>ваш ID</div>
+        <div class="profile-big-id" id="profileId">0000</div>
+      </div>
+      <button class="modal-btn ghost" id="logoutBtn">Выйти</button>
+      <button class="modal-btn" id="closeProfileBtn">Закрыть</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================
+     СЕКРЕТНАЯ ПАНЕЛЬ (ПАСХАЛКА)
+     ============================================================ -->
+<div class="secret-overlay" id="secretOverlay">
+  <div class="secret-card">
+    <div class="secret-stamp">★ TOP SECRET ★</div>
+    <div class="secret-title">ДОСТУП РАЗРЕШЁН</div>
+    <div class="secret-text" id="secretText">
+      Привет! Ты нашёл пасхалку 🔓<br>
+      Этот терминал создан с любовью для друга.<br>
+      <b>Подписывайся на @HyggeHutOpis</b>
+    </div>
+    <a class="secret-btn" href="https://t.me/HyggeHutOpis" target="_blank" rel="noopener">
+      ✈️ Перейти в канал
+    </a>
+    <button class="secret-btn ghost" id="closeSecretBtn">Закрыть</button>
+  </div>
+</div>
+
+<!-- ============================================================
+     ИНФО-БЛОКИ (вставляются динамически)
+     ============================================================ -->
+<div class="app" id="infoContainer" style="padding-top:0;padding-bottom:0;display:none;"></div>
+
+<!-- ============================================================
+     ТОСТ
+     ============================================================ -->
+<div class="toast" id="toast"></div>
+
+<!-- Leaflet JS -->
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+(function(){
+'use strict';
+
+/* ============================================================
+   КОНСТАНТЫ
+   ============================================================ */
+const SECTORS = [
+  { name:"Южный посёлок",       latMin:51.7570, latMax:51.7670, lonMin:55.0850, lonMax:55.1050 },
+  { name:"Авиагородок",         latMin:51.7680, latMax:51.7780, lonMin:55.1050, lonMax:55.1250 },
+  { name:"Зауральная роща",     latMin:51.7480, latMax:51.7580, lonMin:55.1250, lonMax:55.1450 },
+  { name:"пр-т Гагарина",       latMin:51.7580, latMax:51.7680, lonMin:55.1450, lonMax:55.1650 },
+  { name:"23–24 микрорайоны",   latMin:51.7680, latMax:51.7780, lonMin:55.1450, lonMax:55.1700 },
+  { name:"ул. Чкалова",         latMin:51.7480, latMax:51.7580, lonMin:55.1650, lonMax:55.1850 }
+];
+
+const STORAGE_ACCOUNT = 'neon_terminal_account_v3';
+const STORAGE_HISTORY = 'neon_terminal_history_v3';
+const STORAGE_SOUND   = 'neon_terminal_sound_v3';
+
+const SCAN_STAGES = [
+  { text:"КАЛИБРОВКА СИСТЕМЫ…",     pct:12 },
+  { text:"ПРОВЕРКА КАНАЛОВ СВЯЗИ…", pct:28 },
+  { text:"ЗАХВАТ СПУТНИКА…",        pct:45 },
+  { text:"СИНХРОНИЗАЦИЯ ВРЕМЕНИ…",  pct:62 },
+  { text:"АНАЛИЗ СЕКТОРОВ…",        pct:78 },
+  { text:"ФИКСАЦИЯ КООРДИНАТ…",     pct:94 },
+  { text:"ЗАХВАТ ЗАВЕРШЁН ✓",       pct:100 }
+];
+
+/* ============================================================
+   DOM
+   ============================================================ */
+const $ = id => document.getElementById(id);
+
+const splash = $('splash');
+const bgCanvas = $('bgCanvas');
+const confettiCanvas = $('confettiCanvas');
+const tickerTrack = $('tickerTrack');
+
+const generateBtn = $('generateBtn');
+const coordsCard  = $('coordsCard');
+const coordsValue = $('coordsValue');
+const sectorChipText = $('sectorChipText');
+const copyBtn = $('copyBtn');
+const mapBtn  = $('mapBtn');
+const shareBtn = $('shareBtn');
+const mapCoordsBadge = $('mapCoordsBadge');
+
+const burgerBtn = $('burgerBtn');
+const drawer = $('drawer');
+const drawerOverlay = $('drawerOverlay');
+const drawerClose = $('drawerClose');
+
+const menuProfileName = $('menuProfileName');
+const menuProfileId   = $('menuProfileId');
+const menuAvatar      = $('menuAvatar');
+const menuAccount     = $('menuAccount');
+const menuAccountSub  = $('menuAccountSub');
+const menuMyPoints    = $('menuMyPoints');
+const menuSectorStatus= $('menuSectorStatus');
+const menuContact     = $('menuContact');
+const menuAbout       = $('menuAbout');
+const menuSound       = $('menuSound');
+const menuSoundSub    = $('menuSoundSub');
+const menuLogout      = $('menuLogout');
+
+const accountModal = $('accountModal');
+const modalTitle = $('modalTitle');
+const authForm = $('authForm');
+const profileView = $('profileView');
+const nicknameInput = $('nicknameInput');
+const registerLoginBtn = $('registerLoginBtn');
+const closeAuthBtn = $('closeAuthBtn');
+const logoutBtn = $('logoutBtn');
+const closeProfileBtn = $('closeProfileBtn');
+const profileName = $('profileName');
+const profileId   = $('profileId');
+
+const scanOverlay = $('scanOverlay');
+const scanLog = $('scanLog');
+const scanProgress = $('scanProgress');
+
+const secretOverlay = $('secretOverlay');
+const secretText = $('secretText');
+const closeSecretBtn = $('closeSecretBtn');
+
+const infoContainer = $('infoContainer');
+const toastEl = $('toast');
+
+/* ============================================================
+   СОСТОЯНИЕ
+   ============================================================ */
+let currentCoords = null;
+let map = null;
+let marker = null;
+let prevMarker = null;
+let currentInfoType = null;
+let soundEnabled = true;
+let audioCtx = null;
+let isScanning = false;
+let keyBuffer = '';
+
+/* ============================================================
+   УТИЛИТЫ
+   ============================================================ */
+function toast(msg, ms=2200){
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(()=>toastEl.classList.remove('show'), ms);
+}
+
+function rand(min, max){ return Math.random() * (max - min) + min; }
+function randInt(min, max){ return Math.floor(rand(min, max + 1)); }
+function pick(arr){ return arr[Math.floor(Math.random() * arr.length)]; }
+
+function loadAccount(){
+  try{ return JSON.parse(localStorage.getItem(STORAGE_ACCOUNT) || 'null'); }
+  catch(e){ return null; }
+}
+function saveAccount(a){ localStorage.setItem(STORAGE_ACCOUNT, JSON.stringify(a)); }
+function removeAccount(){ localStorage.removeItem(STORAGE_ACCOUNT); }
+
+function getHistory(){
+  try{ return JSON.parse(localStorage.getItem(STORAGE_HISTORY) || '[]'); }
+  catch(e){ return []; }
+}
+function saveHistory(h){ localStorage.setItem(STORAGE_HISTORY, JSON.stringify(h)); }
+
+function addToHistory(lat, lon, sector){
+  const acc = loadAccount();
+  if(!acc) return;
+  const h = getHistory();
+  h.unshift({ lat, lon, sector, ts: Date.now() });
+  if(h.length > 5) h.pop();
+  saveHistory(h);
+}
+
+/* ============================================================
+   ЗВУК (Web Audio API — синтез, без файлов)
+   ============================================================ */
+function initAudio(){
+  if(audioCtx) return;
+  try{
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    audioCtx = new Ctx();
+  }catch(e){ audioCtx = null; }
+}
+
+function playTone(freq, duration, type='sine', gain=0.06){
+  if(!soundEnabled) return;
+  initAudio();
+  if(!audioCtx) return;
+  if(audioCtx.state === 'suspended') audioCtx.resume();
+  const osc = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  osc.type = type;
+  osc.frequency.value = freq;
+  g.gain.setValueAtTime(0, audioCtx.currentTime);
+  g.gain.linearRampToValueAtTime(gain, audioCtx.currentTime + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+  osc.connect(g);
+  g.connect(audioCtx.destination);
+  osc.start();
+  osc.stop(audioCtx.currentTime + duration + 0.05);
+}
+
+function playScanSound(){
+  if(!soundEnabled) return;
+  // гул сканирования — последовательность низких тонов
+  [120, 160, 200, 240].forEach((f, i) => {
+    setTimeout(()=>playTone(f, 0.3, 'sawtooth', 0.03), i * 180);
+  });
+}
+
+function playPing(){
+  playTone(880, 0.15, 'sine', 0.08);
+  setTimeout(()=>playTone(1320, 0.25, 'sine', 0.06), 80);
+}
+
+function playClick(){
+  playTone(660, 0.05, 'square', 0.03);
+}
+
+function playSuccess(){
+  [523, 659, 784, 1047].forEach((f, i) => {
+    setTimeout(()=>playTone(f, 0.2, 'sine', 0.06), i * 90);
+  });
+}
+
+/* ============================================================
+   ВИБРАЦИЯ
+   ============================================================ */
+function vibrate(pattern){
+  if(navigator.vibrate){
+    try{ navigator.vibrate(pattern); }catch(e){}
+  }
+}
+
+/* ============================================================
+   ФОН — ЧАСТИЦЫ
+   ============================================================ */
+let bgParticles = [];
+let bgCtx = null;
+let bgAnimId = null;
+
+function initBgCanvas(){
+  const canvas = bgCanvas;
+  bgCtx = canvas.getContext('2d');
+  resizeBgCanvas();
+  window.addEventListener('resize', resizeBgCanvas);
+  createBgParticles();
+  animateBg();
+}
+
+function resizeBgCanvas(){
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  bgCanvas.width = window.innerWidth * dpr;
+  bgCanvas.height = window.innerHeight * dpr;
+  bgCanvas.style.width = window.innerWidth + 'px';
+  bgCanvas.style.height = window.innerHeight + 'px';
+  bgCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+function createBgParticles(){
+  const count = Math.min(80, Math.floor(window.innerWidth / 18));
+  bgParticles = [];
+  for(let i = 0; i < count; i++){
+    bgParticles.push({
+      x: Math.random() * window.innerWidth,
+      y: Math.random() * window.innerHeight,
+      r: rand(0.4, 1.8),
+      vx: rand(-0.15, 0.15),
+      vy: rand(-0.15, 0.15),
+      color: pick(['#00e5ff','#8a5cff','#ff2bd6','#7df9ff']),
+      alpha: rand(0.2, 0.7),
+      phase: rand(0, Math.PI * 2)
+    });
+  }
+}
+
+function animateBg(){
+  if(!bgCtx) return;
+  const w = window.innerWidth, h = window.innerHeight;
+  bgCtx.clearRect(0, 0, w, h);
+
+  // рисуем частицы
+  for(const p of bgParticles){
+    p.x += p.vx;
+    p.y += p.vy;
+    p.phase += 0.02;
+
+    if(p.x < 0) p.x = w;
+    if(p.x > w) p.x = 0;
+    if(p.y < 0) p.y = h;
+    if(p.y > h) p.y = 0;
+
+    const flicker = 0.6 + Math.sin(p.phase) * 0.4;
+
+    bgCtx.beginPath();
+    bgCtx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+    bgCtx.fillStyle = p.color;
+    bgCtx.globalAlpha = p.alpha * flicker;
+    bgCtx.shadowBlur = 10;
+    bgCtx.shadowColor = p.color;
+    bgCtx.fill();
+  }
+  bgCtx.globalAlpha = 1;
+  bgCtx.shadowBlur = 0;
+
+  // соединяем близкие частицы линиями
+  for(let i = 0; i < bgParticles.length; i++){
+    for(let j = i + 1; j < bgParticles.length; j++){
+      const dx = bgParticles[i].x - bgParticles[j].x;
+      const dy = bgParticles[i].y - bgParticles[j].y;
+      const dist = Math.sqrt(dx*dx + dy*dy);
+      if(dist < 110){
+        bgCtx.beginPath();
+        bgCtx.moveTo(bgParticles[i].x, bgParticles[i].y);
+        bgCtx.lineTo(bgParticles[j].x, bgParticles[j].y);
+        bgCtx.strokeStyle = '#00e5ff';
+        bgCtx.globalAlpha = (1 - dist / 110) * 0.15;
+        bgCtx.lineWidth = 0.5;
+        bgCtx.stroke();
+      }
+    }
+  }
+  bgCtx.globalAlpha = 1;
+
+  bgAnimId = requestAnimationFrame(animateBg);
+}
+
+/* ============================================================
+   КОНФЕТТИ
+   ============================================================ */
+let confettiParticles = [];
+let confettiAnimId = null;
+
+function launchConfetti(){
+  const canvas = confettiCanvas;
+  const ctx = canvas.getContext('2d');
+  canvas.classList.add('active');
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = window.innerWidth * dpr;
+  canvas.height = window.innerHeight * dpr;
+  canvas.style.width = window.innerWidth + 'px';
+  canvas.style.height = window.innerHeight + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  const colors = ['#00e5ff', '#8a5cff', '#ff2bd6', '#7df9ff', '#00ff88', '#ffb020'];
+  confettiParticles = [];
+
+  for(let i = 0; i < 120; i++){
+    confettiParticles.push({
+      x: window.innerWidth / 2,
+      y: window.innerHeight / 2,
+      vx: rand(-8, 8),
+      vy: rand(-12, 2),
+      size: rand(3, 7),
+      color: pick(colors),
+      rotation: rand(0, Math.PI * 2),
+      rotSpeed: rand(-0.2, 0.2),
+      life: 1
+    });
+  }
+
+  let frames = 0;
+  const maxFrames = 160;
+
+  function animate(){
+    frames++;
+    ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+
+    let alive = 0;
+    for(const p of confettiParticles){
+      if(p.life <= 0) continue;
+      alive++;
+      p.vy += 0.35;
+      p.vx *= 0.99;
+      p.x += p.vx;
+      p.y += p.vy;
+      p.rotation += p.rotSpeed;
+      p.life -= 0.008;
+
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rotation);
+      ctx.fillStyle = p.color;
+      ctx.globalAlpha = Math.max(0, p.life);
+      ctx.shadowBlur = 12;
+      ctx.shadowColor = p.color;
+      ctx.fillRect(-p.size/2, -p.size/2, p.size, p.size);
+      ctx.restore();
+    }
+
+    if(alive > 0 && frames < maxFrames){
+      confettiAnimId = requestAnimationFrame(animate);
+    } else {
+      canvas.classList.remove('active');
+      ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+    }
+  }
+  animate();
+}
+
+/* ============================================================
+   КАРТА (LEAFLET)
+   ============================================================ */
+function initMap(){
+  if(typeof L === 'undefined') return;
+
+  map = L.map('map', {
+    center: [51.763, 55.130],
+    zoom: 13,
+    zoomControl: true,
+    attributionControl: true
+  });
+
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '© OpenStreetMap'
+  }).addTo(map);
+
+  // прямоугольники секторов
+  SECTORS.forEach(s => {
+    L.rectangle([[s.latMin, s.lonMin],[s.latMax, s.lonMax]], {
+      color: '#00e5ff',
+      weight: 1,
+      opacity: 0.3,
+      fillOpacity: 0.05,
+      fillColor: '#00e5ff'
+    }).addTo(map).bindTooltip(s.name, { sticky: true });
+  });
+
+  // маркер по умолчанию
+  setMarker(51.763, 55.130, 'Южный округ', false);
+}
+
+function setMarker(lat, lon, label, pulse=true){
+  if(!map || typeof L === 'undefined') return;
+
+  // сохраняем предыдущий маркер как «след»
+  if(marker){
+    if(prevMarker) map.removeLayer(prevMarker);
+    prevMarker = marker;
+  }
+
+  const icon = L.divIcon({
+    className: 'custom-marker',
+    html: `
+      <div style="position:relative;width:26px;height:26px;">
+        ${pulse ? `<div style="position:absolute;inset:-12px;border-radius:50%;background:rgba(0,229,255,.35);animation:pulseRing 1.8s ease-out infinite;"></div>` : ''}
+        <div style="width:26px;height:26px;border-radius:50%;background:linear-gradient(135deg,#00e5ff,#8a5cff);border:2px solid #fff;box-shadow:0 0 20px #00e5ff,0 0 40px #00e5ff;"></div>
+      </div>
+    `,
+    iconSize: [26, 26],
+    iconAnchor: [13, 13]
+  });
+
+  marker = L.marker([lat, lon], { icon }).addTo(map);
+  marker.bindPopup(`
+    <div style="padding:2px 4px;">
+      <b>${label}</b><br>
+      <span style="font-family:monospace;font-size:.78rem;color:#7df9ff;">${lat.toFixed(6)}, ${lon.toFixed(6)}</span>
+    </div>
+  `).openPopup();
+
+  map.flyTo([lat, lon], 16, { duration: 0.9 });
+}
+
+/* ============================================================
+   ГЕНЕРАЦИЯ КООРДИНАТ
+   ============================================================ */
+function generateCoords(){
+  const s = pick(SECTORS);
+  const lat = +(s.latMin + Math.random() * (s.latMax - s.latMin)).toFixed(6);
+  const lon = +(s.lonMin + Math.random() * (s.lonMax - s.lonMin)).toFixed(6);
+  return { lat, lon, sector: s.name };
+}
+
+/* ============================================================
+   СКАНИРОВАНИЕ (анимация + генерация)
+   ============================================================ */
+function startScan(){
+  if(isScanning) return;
+  isScanning = true;
+  generateBtn.classList.add('scanning');
+
+  playScanSound();
+  vibrate([40, 30, 40, 30, 80]);
+
+  scanOverlay.classList.add('active');
+  scanProgress.style.width = '0%';
+  scanLog.textContent = SCAN_STAGES[0].text;
+
+  let stageIndex = 0;
+  let progress = 0;
+  const totalDuration = 2800;
+  const stepTime = 30;
+  const totalSteps = totalDuration / stepTime;
+  const increment = 100 / totalSteps;
+
+  const stageInterval = setInterval(() => {
+    stageIndex = Math.min(stageIndex + 1, SCAN_STAGES.length - 1);
+    scanLog.textContent = SCAN_STAGES[stageIndex].text;
+    scanLog.style.opacity = '0.4';
+    setTimeout(()=>{ scanLog.style.opacity = '1'; }, 60);
+  }, 380);
+
+  const progressInterval = setInterval(() => {
+    progress = Math.min(progress + increment, 100);
+    scanProgress.style.width = progress + '%';
+
+    if(progress >= 100){
+      clearInterval(progressInterval);
+      clearInterval(stageInterval);
+
+      setTimeout(() => {
+        scanOverlay.classList.remove('active');
+        finishScan();
+      }, 350);
+    }
+  }, stepTime);
+}
+
+function finishScan(){
+  const c = generateCoords();
+  currentCoords = c;
+
+  const latStr = c.lat.toFixed(6);
+  const lonStr = c.lon.toFixed(6);
+
+  coordsValue.textContent = `${latStr}, ${lonStr}`;
+  sectorChipText.textContent = c.sector;
+  coordsCard.classList.add('show');
+
+  mapCoordsBadge.textContent = `${latStr}, ${lonStr}`;
+  mapCoordsBadge.classList.add('show');
+
+  mapBtn.href = `https://yandex.ru/maps/?pt=${lonStr},${latStr}&z=16&l=map`;
+
+  setMarker(c.lat, c.lon, c.sector);
+
+  addToHistory(c.lat, c.lon, c.sector);
+
+  playSuccess();
+  playPing();
+  vibrate([80, 40, 120]);
+  launchConfetti();
+
+  toast(`🎯 Сектор: ${c.sector}`);
+
+  if(currentInfoType === 'mypoints') renderInfo('mypoints');
+
+  isScanning = false;
+  generateBtn.classList.remove('scanning');
+}
+
+/* ============================================================
+   КОПИРОВАНИЕ
+   ============================================================ */
+function handleCopy(){
+  if(!currentCoords){ toast('Сначала сгенерируйте точку'); return; }
+  const text = `${currentCoords.lat.toFixed(6)}, ${currentCoords.lon.toFixed(6)}`;
+  const done = ()=>{
+    const orig = copyBtn.innerHTML;
+    copyBtn.innerHTML = '✅ Скопировано';
+    setTimeout(()=>{ copyBtn.innerHTML = orig; }, 1500);
+    toast('Координаты скопированы');
+    playClick();
+  };
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(done).catch(()=>fallbackCopy(text, done));
+  } else {
+    fallbackCopy(text, done);
+  }
+}
+
+function fallbackCopy(text, cb){
+  const ta = document.createElement('textarea');
+  ta.value = text; ta.style.position='fixed'; ta.style.opacity='0';
+  document.body.appendChild(ta); ta.select();
+  try{ document.execCommand('copy'); cb(); } catch(e){ toast('Не удалось скопировать'); }
+  document.body.removeChild(ta);
+}
+
+/* ============================================================
+   ПОДЕЛИТЬСЯ ТОЧКОЙ (URL)
+   ============================================================ */
+function handleShare(){
+  if(!currentCoords){ toast('Сначала сгенерируйте точку'); return; }
+  const lat = currentCoords.lat.toFixed(6);
+  const lon = currentCoords.lon.toFixed(6);
+  const sec = encodeURIComponent(currentCoords.sector);
+  const base = window.location.origin + window.location.pathname;
+  const url = `${base}?lat=${lat}&lon=${lon}&sec=${sec}`;
+
+  const done = ()=>{
+    toast('🔗 Ссылка скопирована');
+    playClick();
+  };
+
+  if(navigator.share){
+    navigator.share({
+      title: 'ЮЖНЫЙ·ТЕРМИНАЛ',
+      text: `Координаты: ${lat}, ${lon} · ${currentCoords.sector}`,
+      url: url
+    }).then(()=>{
+      playClick();
+    }).catch(()=>{
+      // fallback на копирование
+      if(navigator.clipboard && navigator.clipboard.writeText){
+        navigator.clipboard.writeText(url).then(done).catch(()=>fallbackCopy(url, done));
+      } else {
+        fallbackCopy(url, done);
+      }
+    });
+  } else {
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(url).then(done).catch(()=>fallbackCopy(url, done));
+    } else {
+      fallbackCopy(url, done);
+    }
+  }
+}
+
+/* ============================================================
+   ПАРАМЕТРЫ URL (шеринг точки)
+   ============================================================ */
+function loadSharedCoords(){
+  try{
+    const params = new URLSearchParams(window.location.search);
+    const lat = parseFloat(params.get('lat'));
+    const lon = parseFloat(params.get('lon'));
+    const sec = params.get('sec');
+
+    if(!isNaN(lat) && !isNaN(lon) && lat > 51 && lat < 52 && lon > 55 && lon < 56){
+      const sector = sec ? decodeURIComponent(sec) : 'Поделённая точка';
+      currentCoords = { lat, lon, sector };
+
+      const latStr = lat.toFixed(6);
+      const lonStr = lon.toFixed(6);
+
+      coordsValue.textContent = `${latStr}, ${lonStr}`;
+      sectorChipText.textContent = sector;
+      coordsCard.classList.add('show');
+
+      mapCoordsBadge.textContent = `${latStr}, ${lonStr}`;
+      mapCoordsBadge.classList.add('show');
+
+      mapBtn.href = `https://yandex.ru/maps/?pt=${lonStr},${latStr}&z=16&l=map`;
+
+      setMarker(lat, lon, sector);
+
+      toast(`📍 Точка загружена: ${sector}`);
+      return true;
+    }
+  }catch(e){}
+  return false;
+}
+
+/* ============================================================
+   АККАУНТ
+   ============================================================ */
+function updateAccountUI(){
+  const acc = loadAccount();
+  if(acc){
+    menuProfileName.textContent = acc.nickname;
+    menuProfileId.innerHTML = `ID: <span>${acc.id}</span>`;
+    menuAvatar.textContent = '🌟';
+    menuAccountSub.textContent = 'Управление профилем';
+    menuLogout.style.display = 'flex';
+
+    profileName.textContent = acc.nickname;
+    profileId.textContent   = acc.id;
+    authForm.style.display = 'none';
+    profileView.style.display = 'block';
+    modalTitle.textContent = 'ПРОФИЛЬ';
+  } else {
+    menuProfileName.textContent = 'Гость';
+    menuProfileId.innerHTML = 'ID: <span>—</span>';
+    menuAvatar.textContent = '👤';
+    menuAccountSub.textContent = 'Войти / зарегистрироваться';
+    menuLogout.style.display = 'none';
+
+    authForm.style.display = 'block';
+    profileView.style.display = 'none';
+    modalTitle.textContent = 'ВХОД / РЕГИСТРАЦИЯ';
+  }
+}
+
+function openAccountModal(){
+  closeDrawer();
+  updateAccountUI();
+  accountModal.classList.add('open');
+  setTimeout(()=>nicknameInput.focus(), 100);
+}
+function closeAccountModal(){ accountModal.classList.remove('open'); }
+
+function registerOrLogin(){
+  const nick = nicknameInput.value.trim();
+  if(!nick){ toast('Введите никнейм'); return; }
+  if(nick.length < 2){ toast('Минимум 2 символа'); return; }
+
+  let acc = loadAccount();
+  if(acc && acc.nickname === nick){
+    // вход в существующий
+  } else {
+    const id = String(Math.floor(1000 + Math.random()*9000));
+    saveAccount({ nickname: nick, id });
+    saveHistory([]);
+  }
+  nicknameInput.value = '';
+  updateAccountUI();
+  closeAccountModal();
+  playSuccess();
+  toast(`Добро пожаловать, ${nick}!`);
+
+  // пасхалка: если в никнейме есть "hygge" — показать секрет
+  if(nick.toLowerCase().includes('hygge')){
+    setTimeout(()=>openSecret(nick), 600);
+  }
+}
+
+function logout(){
+  removeAccount();
+  updateAccountUI();
+  closeAccountModal();
+  toast('Вы вышли из аккаунта');
+  if(currentInfoType === 'mypoints') renderInfo('mypoints');
+}
+
+/* ============================================================
+   БОКОВОЕ МЕНЮ
+   ============================================================ */
+function openDrawer(){
+  drawer.classList.add('open');
+  drawerOverlay.classList.add('open');
+  burgerBtn.classList.add('open');
+  playClick();
+}
+function closeDrawer(){
+  drawer.classList.remove('open');
+  drawerOverlay.classList.remove('open');
+  burgerBtn.classList.remove('open');
+}
+
+/* ============================================================
+   ИНФО-БЛОКИ
+   ============================================================ */
+function renderInfo(type){
+  if(currentInfoType === type){
+    currentInfoType = null;
+    infoContainer.style.display = 'none';
+    infoContainer.innerHTML = '';
+    return;
+  }
+  currentInfoType = type;
+  infoContainer.style.display = 'flex';
+  infoContainer.innerHTML = '';
+
+  const card = document.createElement('div');
+  card.className = 'info-card show';
+
+  if(type === 'contact'){
+    card.innerHTML = `
+      <div class="info-head">📡 Официальная связь</div>
+      <div class="info-row"><span class="k">Диспетчерская</span><span class="v">+7 (3532) 78-90-12</span></div>
+      <div class="info-row"><span class="k">Режим работы</span><span class="v">круглосуточно</span></div>
+      <div class="info-row"><span class="k">Telegram</span><span class="v"><a href="https://t.me/HyggeHutOpis" target="_blank" rel="noopener">@HyggeHutOpis</a></span></div>
+      <div class="info-row"><span class="k">E-mail</span><span class="v">dispatch@south-terminal.ru</span></div>
+      <div style="margin-top:10px;font-size:.78rem;color:var(--text-dim);">Деловые контакты для связи с оператором и уточнения деталей.</div>
+    `;
+  }
+  else if(type === 'mypoints'){
+    const acc = loadAccount();
+    const h = getHistory();
+    let listHTML = '';
+    if(!acc){
+      listHTML = `<div class="empty-msg">🔐 Войдите в аккаунт, чтобы сохранять историю точек</div>`;
+    } else if(!h.length){
+      listHTML = `<div class="empty-msg">📍 Пока нет сгенерированных точек</div>`;
+    } else {
+      listHTML = '<ul class="history-list">' + h.map(p => {
+        const lat = p.lat.toFixed(6), lon = p.lon.toFixed(6);
+        return `<li><span>${lat}, ${lon}</span><span class="hist-sector">${p.sector}</span></li>`;
+      }).join('') + '</ul>';
+    }
+    card.innerHTML = `
+      <div class="info-head">📌 Мои точки (последние 5)</div>
+      ${listHTML}
+    `;
+  }
+  else if(type === 'sector'){
+    card.innerHTML = `
+      <div class="info-head">📊 Статус сектора</div>
+      <div class="info-row"><span class="k">Покрытие</span><span class="v">Южный округ Оренбурга</span></div>
+      <div class="info-row"><span class="k">Секторы</span><span class="v" style="max-width:60%;">Южный посёлок · Авиагородок · Зауральная роща · пр-т Гагарина · 23–24 мкр · ул. Чкалова</span></div>
+      <div class="info-row"><span class="k">Точность</span><span class="v">± 0.000001°</span></div>
+      <div class="info-row"><span class="k">Статус</span><span class="v" style="color:#00ff88;">🟢 активен</span></div>
+      <div class="info-row"><span class="k">Пинг</span><span class="v">${randInt(20, 50)} ms</span></div>
+      <div class="info-row"><span class="k">Спутников</span><span class="v">${randInt(8, 14)}</span></div>
+      <div class="info-row"><span class="k">Сигнал</span><span class="v">${randInt(88, 99)}%</span></div>
+      <div class="info-row"><span class="k">Температура</span><span class="v">${randInt(-15, 25)}°C</span></div>
+    `;
+  }
+  else if(type === 'about'){
+    card.innerHTML = `
+      <div class="info-head">ℹ️ О терминале</div>
+      <div class="info-row"><span class="k">Версия</span><span class="v">3.0 · CLASSIFIED</span></div>
+      <div class="info-row"><span class="k">Назначение</span><span class="v">Навигация по Южному округу</span></div>
+      <div class="info-row"><span class="k">Разработка</span><span class="v">HyggeHutOpis</span></div>
+      <div class="info-row"><span class="k">Пасхалка</span><span class="v">Набери <b style="color:#ff8ff0;">Hygge</b></span></div>
+      <div style="margin-top:10px;font-size:.78rem;color:var(--text-dim);">Координаты генерируются случайным образом в пределах реальных границ секторов. Используйте для игры и ориентирования. Терминал не является официальным приложением.</div>
+    `;
+  }
+
+  infoContainer.appendChild(card);
+  setTimeout(()=>card.scrollIntoView({behavior:'smooth', block:'nearest'}), 60);
+}
+
+/* ============================================================
+   СЕКРЕТНАЯ ПАНЕЛЬ (ПАСХАЛКА)
+   ============================================================ */
+function openSecret(nickname){
+  const acc = loadAccount();
+  const name = nickname || (acc ? acc.nickname : 'друг');
+
+  secretText.innerHTML = `
+    Привет, <b>${escapeHtml(name)}</b>! 🎉<br>
+    Ты нашёл секретную панель — значит, ты настоящий оператор. 😎<br><br>
+    Этот терминал создан вручную, чтобы удивить тебя.<br>
+    Подписывайся на канал <b>@HyggeHutOpis</b> — там ещё больше интересного.
+  `;
+
+  secretOverlay.classList.add('open');
+  playSuccess();
+  vibrate([100, 50, 100, 50, 200]);
+  launchConfetti();
+}
+
+function escapeHtml(str){
+  return String(str).replace(/[&<>"']/g, s => ({
+    '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+  }[s]));
+}
+
+/* ============================================================
+   ЗВУК: ВКЛ/ВЫКЛ
+   ============================================================ */
+function loadSoundSetting(){
+  try{
+    const v = localStorage.getItem(STORAGE_SOUND);
+    if(v === 'off') soundEnabled = false;
+  }catch(e){}
+  updateSoundUI();
+}
+function saveSoundSetting(){
+  try{ localStorage.setItem(STORAGE_SOUND, soundEnabled ? 'on' : 'off'); }catch(e){}
+}
+function updateSoundUI(){
+  menuSoundSub.textContent = soundEnabled ? 'Вкл' : 'Выкл';
+  menuSound.querySelector('.mi-icon').textContent = soundEnabled ? '🔊' : '🔇';
+}
+function toggleSound(){
+  soundEnabled = !soundEnabled;
+  saveSoundSetting();
+  updateSoundUI();
+  if(soundEnabled){ initAudio(); playClick(); }
+  toast(soundEnabled ? '🔊 Звук включён' : '🔇 Звук выключен');
+}
+
+/* ============================================================
+   ТЕЛЕМЕТРИЯ (бегущая строка)
+   ============================================================ */
+function buildTicker(){
+  const items = [];
+  const now = new Date();
+  const utc = now.toISOString().substr(11, 8);
+
+  items.push(`<span><b>SAT-04</b> · <span class="ok">СИГНАЛ ${randInt(88,99)}%</span></span>`);
+  items.push(`<span><b>ШИРОТА</b> ${(51.75 + Math.random()*0.03).toFixed(4)}</span>`);
+  items.push(`<span><b>ДОЛГОТА</b> ${(55.09 + Math.random()*0.09).toFixed(4)}</span>`);
+  items.push(`<span><b>ТОЧНОСТЬ</b> ±0.8M</span>`);
+  items.push(`<span><b>ВРЕМЯ UTC</b> ${utc}</span>`);
+  items.push(`<span><b>СПУТНИКОВ</b> ${randInt(9, 14)}</span>`);
+  items.push(`<span><b>КАНАЛ</b> <span class="ok">ЗАЩИЩЁН</span></span>`);
+  items.push(`<span><b>ПИНГ</b> ${randInt(18, 42)} ms</span>`);
+  items.push(`<span><b>БАТАРЕЯ</b> ${randInt(70, 100)}%</span>`);
+  items.push(`<span><b>ЗОНА</b> ЮЖНЫЙ ОКРУГ · ОРЕНБУРГ</span>`);
+  items.push(`<span><b>СТАТУС</b> <span class="warn">● АКТИВЕН</span></span>`);
+
+  const content = items.join('');
+  tickerTrack.innerHTML = content + content; // дублируем для бесконечной прокрутки
+}
+
+function updateClockInTicker(){
+  // обновляем время каждую секунду
+  const now = new Date();
+  const utc = now.toISOString().substr(11, 8);
+  const ticker = tickerTrack;
+  if(!ticker) return;
+  // заменяем все вхождения времени
+  const spans = ticker.querySelectorAll('span');
+  spans.forEach(s => {
+    if(s.innerHTML.includes('ВРЕМЯ UTC')){
+      s.innerHTML = `<b>ВРЕМЯ UTC</b> ${utc}`;
+    }
+  });
+}
+
+/* ============================================================
+   ОБРАБОТЧИКИ
+   ============================================================ */
+generateBtn.addEventListener('click', ()=>{
+  initAudio();
+  startScan();
+});
+copyBtn.addEventListener('click', handleCopy);
+shareBtn.addEventListener('click', handleShare);
+
+burgerBtn.addEventListener('click', ()=>{
+  drawer.classList.contains('open') ? closeDrawer() : openDrawer();
+});
+drawerOverlay.addEventListener('click', closeDrawer);
+drawerClose.addEventListener('click', closeDrawer);
+
+menuAccount.addEventListener('click', openAccountModal);
+menuLogout.addEventListener('click', ()=>{ closeDrawer(); logout(); });
+
+menuMyPoints.addEventListener('click', ()=>{ closeDrawer(); renderInfo('mypoints'); });
+menuSectorStatus.addEventListener('click', ()=>{ closeDrawer(); renderInfo('sector'); });
+menuContact.addEventListener('click', ()=>{ closeDrawer(); renderInfo('contact'); });
+menuAbout.addEventListener('click', ()=>{ closeDrawer(); renderInfo('about'); });
+menuSound.addEventListener('click', ()=>{ closeDrawer(); toggleSound(); });
+
+registerLoginBtn.addEventListener('click', registerOrLogin);
+nicknameInput.addEventListener('keypress', e => { if(e.key === 'Enter') registerOrLogin(); });
+closeAuthBtn.addEventListener('click', closeAccountModal);
+closeProfileBtn.addEventListener('click', closeAccountModal);
+logoutBtn.addEventListener('click', logout);
+
+accountModal.addEventListener('click', e => {
+  if(e.target === accountModal) closeAccountModal();
+});
+
+closeSecretBtn.addEventListener('click', ()=>{
+  secretOverlay.classList.remove('open');
+});
+secretOverlay.addEventListener('click', e => {
+  if(e.target === secretOverlay) secretOverlay.classList.remove('open');
+});
+
+document.addEventListener('keydown', e => {
+  if(e.key === 'Escape'){
+    closeDrawer();
+    closeAccountModal();
+    secretOverlay.classList.remove('open');
+  }
+
+  // пасхалка: набрать "hygge"
+  if(e.key.length === 1){
+    keyBuffer = (keyBuffer + e.key).toLowerCase().slice(-10);
+    if(keyBuffer.includes('hygge')){
+      keyBuffer = '';
+      openSecret();
+    }
+  }
+});
+
+/* ============================================================
+   ЗАСТАВКА
+   ============================================================ */
+function hideSplash(){
+  setTimeout(()=>{
+    splash.classList.add('hide');
+    // запускаем фоновые частицы
+    initBgCanvas();
+    // обновляем тикер
+    buildTicker();
+    setInterval(updateClockInTicker, 1000);
+    // периодически перестраиваем тикер для случайных значений
+    setInterval(buildTicker, 15000);
+  }, 2000);
+}
+
+/* ============================================================
+   СТАРТ
+   ============================================================ */
+function init(){
+  loadSoundSetting();
+  initMap();
+  updateAccountUI();
+  coordsValue.textContent = '--.------, --.------';
+  sectorChipText.textContent = 'Сектор';
+
+  // проверяем, есть ли параметры в URL (шеринг)
+  setTimeout(()=>{
+    const shared = loadSharedCoords();
+    if(shared){
+      // если точка загружена из URL — не показываем заставку так долго
+      // но всё равно покажем для эффекта
+    }
+  }, 100);
+
+  hideSplash();
+}
+
+if(document.readyState === 'loading'){
+  document.addEventListener('DOMContentLoaded', init);
+} else {
+  init();
+}
+
+})();
+</script>
+</body>
+</html>
